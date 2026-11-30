@@ -1688,6 +1688,9 @@ const char* QualityName(int q) {
 void UpscalerPresent(swapchain* sc) {
     {
         const resource_desc bd = sc->get_device()->get_resource_desc(sc->get_current_back_buffer());
+        // 2.0.2: a new screen size (resolution change): the largest view seen before it no longer
+        // counts, or the main view at a smaller size kept FSR 2 for 60-120 frames as if a scope's.
+        if (g_backW.load() != bd.texture.width || g_backH.load() != bd.texture.height) g_viewAreaNow = 0, g_viewAreaBefore = 0;
         g_backW = bd.texture.width, g_backH = bd.texture.height;
         const uint32_t views = g_mainViewsThisFrame.exchange(0);
         if (views == 0) ++g_fgNoMainView;
