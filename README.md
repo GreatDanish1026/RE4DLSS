@@ -1,4 +1,4 @@
-# RE4DLSS 2.0.0
+# RE4DLSS 2.0.2
 
 REFramework plugin for **Resident Evil 4** (the 2023 remake, RE Engine, DirectX 12) that puts
 **NVIDIA DLSS** or **AMD FSR 3.1 / FSR 4** in place of the game's FSR 2 upscaler, and adds
@@ -15,6 +15,20 @@ with it.
 
 ## What's new in 2.0
 
+- **2.0.2**: crash fixes, tested in every combination of ReShade on/off, DLSS / Ray
+  Reconstruction / DLSS frame generation and FSR / FSR frame generation, with resolution changes.
+  - **Crash right after starting without ReShade and with frame generation off** (any graphics
+    card): RE4DLSS's hooks on the game's swapchain, REFramework's and Steam's overlay's called each
+    other in a loop. The game's own swapchain is now left alone and REFramework hands RE4DLSS its
+    frames.
+  - **Crash creating Ray Reconstruction with ReShade and DLSS frame generation**: NVIDIA's runtime
+    now always gets the same kind of DirectX 12 objects from DLSS as from frame generation.
+  - **Crash changing the resolution with FSR frame generation**: it reused the previous
+    frame's textures, which the resize had freed.
+  - After a resolution change, the game's main view no longer keeps FSR 2 for about half a
+    second (it was taken for a scope's view).
+  - Crashes are logged in `RE4DLSS.log` with where they happened, also outside RE4DLSS, and
+    `RE4DLSS-crash.dmp` is now written properly (it was empty before).
 - **No ReShade needed.** RE4DLSS is now one REFramework plugin (`reframework\plugins\RE4DLSS.dll`)
   with its own DirectX 12 hooks (the same as RE2DLSS, RE3DLSS, RE7DLSS and VillageDLSS 2.0);
   everything it does is unchanged. With ReShade installed (for RenoDX HDR, for example), the two
@@ -80,7 +94,7 @@ Settings, Status and Advanced tabs. They're saved in `RE4DLSS.ini` next to `re4.
 `RE4DLSS.addon64` and `reframework\plugins\RE4DLSS_Reflex.dll`). While `RE4DLSS.addon64` is still
 there, 2.0 stays off and says so in its menu section, so the two never run together.
 
-**With Fluffy Mod Manager**: put `RE4DLSS-2.0.0.zip` in Fluffy Mod Manager's `Games\RE4R\Mods`
+**With Fluffy Mod Manager**: put `RE4DLSS-2.0.2.zip` in Fluffy Mod Manager's `Games\RE4R\Mods`
 folder (or drag it onto the manager) and enable it. It installs into the game folder:
 
 - `reframework\plugins\RE4DLSS.dll` (the plugin: everything RE4DLSS does, including Reflex's
@@ -114,8 +128,8 @@ If the NVIDIA App has a DLSS model override for the game, it takes precedence ov
   the RE4R Graphics Enhancement and RE4R RELighting scripts (ray-traced GI, AO and shadows on).
 - 2.0 tested at 3840x2160 on an NVIDIA RTX card with ReShade, RenoDX HDR and GITC Uplift installed:
   DLSS and Ray Reconstruction (Quality, Performance), DLSS frame generation 2x, Reflex at input, the
-  biosensor scope (keeps FSR 2), the settings in REFramework's menu. FSR and FSR frame generation are
-  the same code as 1.4.6; under 2.0 they're untested so far.
+  biosensor scope (keeps FSR 2), the settings in REFramework's menu. 2.0.2 also tested (NVIDIA card) in every combination of ReShade on/off with DLSS, DLSS
+  frame generation, FSR and FSR frame generation, with resolution changes.
 - 2.0 is new code under the hood (its own DirectX 12 hooks in place of ReShade's): if something
   that worked in 1.4.6 doesn't, `RE4DLSS.log` next to `re4.exe` is the place to look, and 1.4.6
   can still be installed instead.
