@@ -92,12 +92,17 @@ if ($Install) {
 }
 
 if ($Package) {
+    # REFramework nightly (third_party\reframework\SOURCE.md): the stable release crashes with frame generation.
+    $refw = "$root\third_party\reframework\dinput8.dll"
+    if (-not (Test-Path $refw)) { throw "dinput8.dll not found in third_party\reframework (see SOURCE.md there)" }
     $version = [regex]::Match((Get-Content "$root\src\version.h" -Raw), 'RD_VERSION "([^"]+)"').Groups[1].Value
     $stage = "$root\bin\release\RE4DLSS-$version"
     $mod = "$stage\RE4DLSS"
     if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
     New-Item -ItemType Directory -Force "$mod\RE4DLSS-licenses" | Out-Null
     Copy-Runtime $mod
+    Copy-Item $refw $mod
+    Copy-Item "$root\third_party\reframework\LICENSE.txt" "$mod\RE4DLSS-licenses\REFramework-LICENSE.txt"
     Copy-Item "$root\README.md" "$mod\RE4DLSS-README.md"
     Copy-Item "$root\THIRD_PARTY_NOTICES.txt" "$mod\RE4DLSS-THIRD_PARTY_NOTICES.txt"
     Copy-Item "$root\LICENSE" "$mod\RE4DLSS-licenses\RE4DLSS-LICENSE.txt"
@@ -112,7 +117,7 @@ if ($Package) {
     @(
         "name=RE4DLSS - DLSS, FSR 3/4 and frame generation for Resident Evil 4",
         "version=v$version",
-        "description=Puts NVIDIA DLSS or AMD FSR 3.1 / FSR 4 in place of the game's FSR 2 upscaler, and adds DLSS or FSR frame generation and DLSS Ray Reconstruction for the ray-traced reflections: turn FSR 2 on in the game and its quality setting picks the render size, the chosen upscaler does the upscaling, and the game's sharpness setting still applies. The render resolution setting adds Native (100%): DLAA, or FSR native anti-aliasing. DLSS needs an NVIDIA RTX card (frame generation RTX 40/50); FSR runs on any DirectX 12 GPU (FSR 4 on Radeons that support it). 2.0: a REFramework plugin, ReShade no longer needed (uninstall RE4DLSS 1.x first). Settings: REFramework's menu (Insert), RE4DLSS; F9 switches upscaling on and off.",
+        "description=Puts NVIDIA DLSS or AMD FSR 3.1 / FSR 4 in place of the game's FSR 2 upscaler, and adds DLSS or FSR frame generation and DLSS Ray Reconstruction for the ray-traced reflections: turn FSR 2 on in the game and its quality setting picks the render size, the chosen upscaler does the upscaling, and the game's sharpness setting still applies. The render resolution setting adds Native (100%): DLAA, or FSR native anti-aliasing. DLSS needs an NVIDIA RTX card (frame generation RTX 40/50); FSR runs on any DirectX 12 GPU (FSR 4 on Radeons that support it). 2.0: a REFramework plugin, ReShade no longer needed (uninstall RE4DLSS 1.x first). Includes REFramework (nightly build: the stable release crashes with frame generation). Settings: REFramework's menu (Insert), RE4DLSS; F9 switches upscaling on and off.",
         "author=GreatDanish"
     ) | Set-Content "$mod\modinfo.ini" -Encoding ascii
 

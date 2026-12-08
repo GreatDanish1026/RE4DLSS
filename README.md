@@ -1,4 +1,4 @@
-# RE4DLSS 2.0.2
+# RE4DLSS 2.0.3
 
 REFramework plugin for **Resident Evil 4** (the 2023 remake, RE Engine, DirectX 12) that puts
 **NVIDIA DLSS** or **AMD FSR 3.1 / FSR 4** in place of the game's FSR 2 upscaler, and adds
@@ -8,13 +8,26 @@ setting (or the add-on's render resolution, which adds Native: DLAA) picks the r
 chosen upscaler does the upscaling.
 
 DLSS: NVIDIA RTX graphics card (frame generation: RTX 40/50). FSR 3.1: any DirectX 12 graphics
-card; FSR 4: Radeon cards that support it (AMD's runtime picks). Needs **REFramework** (plugin
-API 1.15 or later). **ReShade isn't needed any more** (2.0): RE4DLSS hooks the game's DirectX 12
+card; FSR 4: Radeon cards that support it (AMD's runtime picks). Needs **REFramework**, which comes with it (a nightly build: the stable
+release v1.5.9.1 crashes with frame generation). **ReShade isn't needed any more** (2.0): RE4DLSS hooks the game's DirectX 12
 calls itself. ReShade can stay installed for other add-ons such as RenoDX HDR, which still work
 with it.
 
 ## What's new in 2.0
 
+- **2.0.3**: works with REFramework's stable release v1.5.9.1 too, and REFramework now comes
+  with RE4DLSS.
+  - **REFramework included** (nightly build 01467, `dinput8.dll`): the stable release v1.5.9.1
+    crashes the game as soon as frame generation starts (its own overlay keeps room for only
+    three back buffers, frame generation's swapchain has six; fixed in REFramework's nightly
+    builds). If an older REFramework is installed later, RE4DLSS keeps frame generation off and
+    says why in its menu instead of crashing.
+  - **RE4DLSS's settings show in REFramework's menu with the stable release**: they were only shown
+    with REFramework's newer plugin API, though v1.5.9.1 has everything they need.
+  - **Stuck on "waits for the game's FSR 2" with ReShade installed**: when REFramework loaded RE4DLSS at the
+    same moment ReShade hooked DirectX 12, ReShade could overwrite RE4DLSS's hook and the game's
+    graphics device went unseen. RE4DLSS now checks its hook before the game creates the device
+    and hooks again on top of ReShade's.
 - **2.0.2**: crash fixes, tested in every combination of ReShade on/off, DLSS / Ray
   Reconstruction / DLSS frame generation and FSR / FSR frame generation, with resolution changes.
   - **Crash right after starting without ReShade and with frame generation off** (any graphics
@@ -94,11 +107,12 @@ Settings, Status and Advanced tabs. They're saved in `RE4DLSS.ini` next to `re4.
 `RE4DLSS.addon64` and `reframework\plugins\RE4DLSS_Reflex.dll`). While `RE4DLSS.addon64` is still
 there, 2.0 stays off and says so in its menu section, so the two never run together.
 
-**With Fluffy Mod Manager**: put `RE4DLSS-2.0.2.zip` in Fluffy Mod Manager's `Games\RE4R\Mods`
+**With Fluffy Mod Manager**: put `RE4DLSS-2.0.3.zip` in Fluffy Mod Manager's `Games\RE4R\Mods`
 folder (or drag it onto the manager) and enable it. It installs into the game folder:
 
 - `reframework\plugins\RE4DLSS.dll` (the plugin: everything RE4DLSS does, including Reflex's
   lower-latency timing)
+- `dinput8.dll` (REFramework, nightly build 01467: see step 1 below)
 - `nvngx_dlss.dll` and `nvngx_dlssd.dll` (NVIDIA's DLSS and Ray Reconstruction runtimes, 310.9.16)
 - `streamline\` (NVIDIA's frame generation runtime, Streamline 2.14.16, with copies of
   `nvngx_dlss.dll` and `nvngx_dlssd.dll`)
@@ -112,8 +126,12 @@ folder (or drag it onto the manager) and enable it. It installs into the game fo
 
 Then:
 
-1. REFramework must be installed for `re4.exe` (its `dinput8.dll`; plugin API 1.15 or later, as
-   in current builds). RE4DLSS loads as its plugin.
+1. REFramework comes with RE4DLSS (`dinput8.dll` next to `re4.exe`, nightly build 01467; it
+   replaces a REFramework already installed there). RE4DLSS loads as its plugin. Any REFramework with
+   plugin API 1.10 or later runs RE4DLSS, but frame generation needs one built on 2025-03-08 or
+   later: the stable release v1.5.9.1 keeps room for only three back buffers while frame
+   generation's swapchain has six, so its own overlay crashes the game ("Fatal D3D error (7)").
+   With such a REFramework RE4DLSS keeps frame generation off and says why in its menu.
 2. In the game's graphics settings, turn **FidelityFX Super Resolution 2** on. With FSR 2 off
    (TAA), the add-on does nothing.
 3. Upscaling is on by default (DLSS on RTX cards, FSR otherwise); REFramework's menu (Insert),

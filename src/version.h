@@ -3,4 +3,4 @@
 
 #define RD_PRODUCT "RE4DLSS"  // add-on name, log file name, RE4DLSS.ini section
 #define RD_GAME "Resident Evil 4"
-#define RD_VERSION "2.0.2"
+#define RD_VERSION "2.0.3"
