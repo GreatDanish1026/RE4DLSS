@@ -83,6 +83,11 @@ struct Settings {
     bool fsrReactive = true;  // give DLSS (bias mask) and FSR 3/4 the game's FSR 2 reactive mask
     bool gameExposure = true;  // give DLSS and FSR FSR 2's exposure texture instead of their auto-exposure
     bool fullResReflections = false;  // REFramework script: ray traced reflections at full resolution
+    // The engine's experimental pure path tracer (via.render.ExperimentalRayTrace, as REFramework's Ray
+    // Tracing Tweaks), switched by RE4DLSS.lua (ini Lighting: 2 = path tracing, -1 = the game's own;
+    // same keys as MiguelAlonso1's PR #8). ptQuality (ini PathTracingQuality): 0-3, see kPtQualityNames.
+    bool pathTracing = false;
+    int ptQuality = 2;
     int preset = dlss::kPresetAuto;  // DLSS model: Automatic, or NVSDK_NGX_DLSS_Hint_Render_Preset_* (0 = NVIDIA's)
     bool flipJitterX = false, flipJitterY = false;  // testing: jitter sign
     int resolution = 0;   // kResolutions: 0 = the game's FSR 2 setting (RE4DLSS.lua sets the others)
@@ -121,6 +126,13 @@ void LoadSettings() {
     reshade::get_config_value(nullptr, RD_PRODUCT, "FsrReactiveMask", g_set.fsrReactive);
     reshade::get_config_value(nullptr, RD_PRODUCT, "GameExposure", g_set.gameExposure);
     reshade::get_config_value(nullptr, RD_PRODUCT, "FullResReflections", g_set.fullResReflections);
+    {
+        int lighting = -1;
+        reshade::get_config_value(nullptr, RD_PRODUCT, "Lighting", lighting);
+        g_set.pathTracing = lighting == 2;
+        reshade::get_config_value(nullptr, RD_PRODUCT, "PathTracingQuality", g_set.ptQuality);
+        if (g_set.ptQuality < 0 || g_set.ptQuality > 3) g_set.ptQuality = 2;
+    }
     reshade::get_config_value(nullptr, RD_PRODUCT, "FlipJitterX", g_set.flipJitterX);
     reshade::get_config_value(nullptr, RD_PRODUCT, "FlipJitterY", g_set.flipJitterY);
     reshade::get_config_value(nullptr, RD_PRODUCT, "RayReconstruction", g_set.rr);
@@ -138,6 +150,8 @@ void SaveSettings() {
     reshade::set_config_value(nullptr, RD_PRODUCT, "FsrReactiveMask", g_set.fsrReactive);
     reshade::set_config_value(nullptr, RD_PRODUCT, "GameExposure", g_set.gameExposure);
     reshade::set_config_value(nullptr, RD_PRODUCT, "FullResReflections", g_set.fullResReflections);
+    reshade::set_config_value(nullptr, RD_PRODUCT, "Lighting", g_set.pathTracing ? 2 : -1);
+    reshade::set_config_value(nullptr, RD_PRODUCT, "PathTracingQuality", g_set.ptQuality);
     reshade::set_config_value(nullptr, RD_PRODUCT, "FlipJitterX", g_set.flipJitterX);
     reshade::set_config_value(nullptr, RD_PRODUCT, "FlipJitterY", g_set.flipJitterY);
     reshade::set_config_value(nullptr, RD_PRODUCT, "RayReconstruction", g_set.rr);
@@ -1680,6 +1694,51 @@ void WriteWantedRt() {
     }
 }
 
+// Path tracing, set by RE4DLSS.lua: the wanted lighting (2 path tracing, -1 the game's own) in
+// reframework/data/RE2DLSS_lighting.txt, bounces and samples per pixel in RE2DLSS_pt.txt.
+const char* const kPtQualityNames[] = {"Fast (1 bounce, 1 sample)", "Balanced (2 bounces, 1 sample)",
+                                       "High (2 bounces, 2 samples)", "Ultra (3 bounces, 2 samples)"};
+constexpr int kPtBounce[] = {1, 2, 2, 3}, kPtSpp[] = {1, 1, 2, 2};
+
+void WriteWantedLighting() {
+    static int written = -2, writtenQ = -1;
+    const int want = g_set.pathTracing ? 2 : -1, q = g_set.ptQuality;
+    if (want == written && q == writtenQ) return;
+    const std::wstring fw = ExeDir() + L"reframework";
+    if (GetFileAttributesW(fw.c_str()) == INVALID_FILE_ATTRIBUTES) return;  // no REFramework
+    CreateDirectoryW((fw + L"\\data").c_str(), nullptr);
+    if (FILE* f = _wfopen((fw + L"\\data\\RE2DLSS_pt.txt").c_str(), L"w")) {
+        fprintf(f, "%d %d\n", kPtBounce[q], kPtSpp[q]);
+        fclose(f);
+    }
+    if (FILE* f = _wfopen((fw + L"\\data\\RE2DLSS_lighting.txt").c_str(), L"w")) {
+        fprintf(f, "%d\n", want);
+        fclose(f);
+        Log("lighting for RE4DLSS.lua: %s", want == 2 ? kPtQualityNames[q] : "the game's own");
+        written = want, writtenQ = q;
+    }
+}
+
+// The script's last report on path tracing ("mode=2 rt=... spp=... bounce=..."), "" if none recent.
+std::string LightingStatus() {
+    const std::wstring path = ExeDir() + L"reframework\\data\\RE2DLSS_lighting_status.txt";
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &a)) return "";
+    FILETIME ft;
+    GetSystemTimeAsFileTime(&ft);
+    const uint64_t t = (uint64_t(a.ftLastWriteTime.dwHighDateTime) << 32) | a.ftLastWriteTime.dwLowDateTime;
+    const uint64_t n = (uint64_t(ft.dwHighDateTime) << 32) | ft.dwLowDateTime;
+    if (n > t && n - t > 50000000ull) return "";  // older than 5 s: the script isn't running
+    char line[256] = {};
+    if (FILE* f = _wfopen(path.c_str(), L"r")) {
+        if (!fgets(line, sizeof(line), f)) line[0] = 0;
+        fclose(f);
+    }
+    std::string r = line;
+    while (!r.empty() && (r.back() == '\n' || r.back() == '\r' || r.back() == ' ')) r.pop_back();
+    return r;
+}
+
 // The script's report: the reflections' resolution now (0 full, 1 half), or -1 if unknown.
 int RtResolutionNow() {
     FILE* f = _wfopen((ExeDir() + L"reframework\\data\\RE4DLSS_rt_status.txt").c_str(), L"r");
@@ -1812,6 +1871,7 @@ void UpscalerPresent(swapchain* sc) {
         if (g_presents.load() % 60 == 0) g_viewAreaBefore = g_viewAreaNow.exchange(0);  // views can shrink
     }
     WriteWantedRt();
+    WriteWantedLighting();
     WriteWantedQuality();
     dlss::EndFrame();
     fsr::EndFrame();
@@ -1987,6 +2047,36 @@ void UpscalerOverlay() {
         if (g_set.fullResReflections) {
             const int now = RtResolutionNow();
             ImGui::TextDisabled("Reflections now: %s", now == 0 ? "full resolution" : now == 1 ? "half resolution" : "unknown (is REFramework running?)");
+        }
+        if (ImGui::Checkbox("Path tracing (experimental)", &g_set.pathTracing)) {
+            changed = true;
+            Log("Path tracing setting: %s", g_set.pathTracing ? "on" : "off");
+            // Ray Reconstruction is what denoises it: on with DLSS.
+            if (g_set.pathTracing && ResolvedTech() == Tech::Dlss && !g_set.rr) {
+                g_set.rr = true;
+                Log("Ray Reconstruction setting: on (for path tracing)");
+            }
+        }
+        Help("The engine's own experimental path tracer in place of the game's lighting: the whole scene's\n"
+             "lighting, shadows and reflections ray traced, denoised by DLSS Ray Reconstruction (switched on\n"
+             "with it while DLSS upscales). Very demanding. Keep the game's Ray Tracing option on, and turn\n"
+             "REFramework's own Graphics > Ray Tracing Tweaks off (it would fight this setting).\n"
+             "Needs REFramework (the bundled RE4DLSS.lua switches it).");
+        if (g_set.pathTracing) {
+            ImGui::SetNextItemWidth(ControlWidth());
+            if (ImGui::Combo("Path tracing quality", &g_set.ptQuality, kPtQualityNames, 4)) {
+                changed = true;
+                Log("Path tracing quality setting: %s", kPtQualityNames[g_set.ptQuality]);
+            }
+            Help("Light bounces and samples per pixel. More bounces: more light carried between surfaces\n"
+                 "(bounce light, reflections of lit things); more samples: less noise. Each step costs GPU time.");
+            const uint64_t pt = g_ptFrame.load(), frame = g_presents.load();
+            const std::string st = LightingStatus();
+            if (st.empty()) ImGui::TextColored(kWarn, "Waiting for RE4DLSS.lua: is REFramework running?");
+            else if (st.rfind("error", 0) == 0) ImGui::TextColored(kWarn, "RE4DLSS.lua: %s", st.c_str());
+            else if (pt != UINT64_MAX && pt + 30 >= frame) ImGui::TextDisabled("Path tracing running");
+            else ImGui::TextColored(kWarn, "Path tracing not seen yet (in a menu? is the game's Ray Tracing option on?)");
+            if (ResolvedTech() == Tech::Fsr) ImGui::TextColored(kWarn, "FSR has no ray reconstruction: path tracing stays noisy.");
         }
         DrawFrameGenSettings();
         ImGui::EndTabItem();
