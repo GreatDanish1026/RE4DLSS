@@ -52,6 +52,11 @@
 
 using namespace reshade::api;
 
+namespace rdx {
+bool ResourceDesc(ID3D12Resource* r, reshade::api::resource_desc* out);  // tracked, alive resources only
+bool IsDead(ID3D12Resource* r);                                          // tracked once, since destroyed
+}
+
 namespace rd {
 namespace {
 
@@ -854,14 +859,42 @@ struct PtPass {
 };
 std::map<uint32_t, PtPass> g_ptShaders;  // g_rtMutex
 
+// The description of a resource bound to a pass, only when it's alive: a table can still point at
+// a texture the game freed (registers a shader doesn't read), and asking D3D12 about that one
+// crashed (RE3DLSS 2.1.0 testing). The path tracing check looks at every compute pass.
+// Readable memory holding something whose first entry points into a loaded module (an object's
+// function table): a freed D3D12 object fails this once its memory is reused or released.
+bool LooksLikeObject(const void* p) {
+    const auto readable = [](const void* a) {
+        MEMORY_BASIC_INFORMATION m;
+        return a && VirtualQuery(a, &m, sizeof(m)) && m.State == MEM_COMMIT && !(m.Protect & (PAGE_NOACCESS | PAGE_GUARD)) &&
+               reinterpret_cast<const char*>(a) + sizeof(void*) <= reinterpret_cast<const char*>(m.BaseAddress) + m.RegionSize;
+    };
+    if (!readable(p)) return false;
+    const void* vt = *static_cast<const void* const*>(p);
+    if (!readable(vt)) return false;
+    const void* fn = *static_cast<const void* const*>(vt);
+    MEMORY_BASIC_INFORMATION m;
+    return fn && VirtualQuery(fn, &m, sizeof(m)) && m.Type == MEM_IMAGE && m.State == MEM_COMMIT;
+}
+
+bool LiveDesc(device* dev, resource r, resource_desc* d) {
+    if (!r.handle) return false;
+    ID3D12Resource* res = reinterpret_cast<ID3D12Resource*>(r.handle);
+    if (rdx::ResourceDesc(res, d)) return true;  // tracked and alive
+    if (rdx::IsDead(res) || !LooksLikeObject(res)) return false;
+    *d = dev->get_resource_desc(r);  // not tracked (made before the hooks, or elsewhere): D3D12 knows
+    return true;
+}
+
 bool RtPathTracePass(device* dev, ListState& s, uint32_t id, resource& base, resource& normal) {
     if (!id) return false;  // unknown pipeline
     const auto it = g_ptShaders.find(id);
     if (it != g_ptShaders.end() && it->second.base < 0) return false;
     const resource out = ComputeView(dev, s.compute, 0, true);
-    if (!out.handle) return false;
-    const resource_desc od = dev->get_resource_desc(out);
-    if (od.type != resource_type::texture_2d || od.texture.format != format::r11g11b10_float) {
+    resource_desc od;
+    if (!LiveDesc(dev, out, &od)) return false;
+    if (od.type != resource_type::texture_2d || od.texture.format != format::r11g11b10_float && od.texture.format != format::r16g16b16a16_float) {
         if (it == g_ptShaders.end()) g_ptShaders.emplace(id, PtPass{});
         return false;
     }
@@ -871,8 +904,8 @@ bool RtPathTracePass(device* dev, ListState& s, uint32_t id, resource& base, res
     PtPass v;
     auto check = [&](int reg) {
         const resource r = ComputeView(dev, s.compute, reg, false);
-        if (!r.handle) return;
-        const resource_desc d = dev->get_resource_desc(r);
+        resource_desc d;
+        if (!LiveDesc(dev, r, &d)) return;
         if (d.type != resource_type::texture_2d || d.texture.width != od.texture.width || d.texture.height != od.texture.height)
             return;
         const format f = d.texture.format;
