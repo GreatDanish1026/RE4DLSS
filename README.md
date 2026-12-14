@@ -96,6 +96,10 @@ with it.
   cutscenes, or ray tracing off) it uses Super Resolution. Also works when a mod turns on the
   game's hidden ray-traced global illumination (such as the RE4R Graphics Enhancement REFramework
   script): Ray Reconstruction then gets the GI as well as the reflections.
+  With REFramework's **Pure or Hybrid Path Tracing** (Graphics > Ray Tracing Tweaks), Ray
+  Reconstruction can use the path tracer's base colour and normal textures. If its camera
+  buffer fails validation, the plugin searches for a matching SceneInfo even with frame
+  generation off. Check the RE4DLSS menu for the active upscaler.
 
 Settings are in REFramework's menu (Insert key) under **RE4DLSS**: what's running at the top, then
 Settings, Status and Advanced tabs. They're saved in `RE4DLSS.ini` next to `re4.exe` (2.0 copies
