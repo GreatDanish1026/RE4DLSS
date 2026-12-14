@@ -887,6 +887,8 @@ bool LiveDesc(device* dev, resource r, resource_desc* d) {
     return true;
 }
 
+constexpr int kPtBaseReg = 10, kPtNormalReg = 9;
+
 bool RtPathTracePass(device* dev, ListState& s, uint32_t id, resource& base, resource& normal) {
     if (!id) return false;  // unknown pipeline
     const auto it = g_ptShaders.find(id);
@@ -917,13 +919,15 @@ bool RtPathTracePass(device* dev, ListState& s, uint32_t id, resource& base, res
             normal = r;
         }
     };
-    if (it != g_ptShaders.end()) {
-        check(it->second.base);
-        check(it->second.normal);
-    } else {
-        for (int reg = 0; reg < 16 && (v.base < 0 || v.normal < 0); ++reg) check(reg);
+    // The path tracer reads base colour at t10 and normals at t9 (every quality level: cs5ac73202,
+    // cs483f07e4, cs8e6a5607 in 2.1.0 testing). Other passes with those formats elsewhere (t11/t10,
+    // t1/t2) are the game's own passes: taking their textures made the lighting flicker.
+    check(kPtBaseReg);
+    check(kPtNormalReg);
+    if (v.base != kPtBaseReg || v.normal != kPtNormalReg) {
+        if (it == g_ptShaders.end()) g_ptShaders.emplace(id, PtPass{});
+        return false;
     }
-    if (v.base < 0 || v.normal < 0) return false;
     if (it == g_ptShaders.end()) {
         g_ptShaders.emplace(id, v);
         Log("path tracing pass cs%08x: %ux%u, G-buffer t%d/t%d", id, od.texture.width, od.texture.height, v.base, v.normal);
@@ -998,7 +1002,12 @@ bool RtOnDispatch(command_list* cl, ListState& s, uint32_t id) {
         case kRtSpatialVfx: if (!raw) note(3, ComputeView(dev, s.compute, 0, true)); break;
         default: break;
     }
-    if (!upscalePass) {
+    // Path tracing only while RE4DLSS's Path tracing setting is on and the game's own ray tracing
+    // chain isn't running: the search by formats also matches some of the game's ray tracing passes,
+    // and Ray Reconstruction then switched between the two every few seconds (2.1.0 testing).
+    static uint64_t gameRtFrame = UINT64_MAX;
+    if (upscalePass) gameRtFrame = frame;
+    if (!upscalePass && g_set.pathTracing && (gameRtFrame == UINT64_MAX || gameRtFrame + 2 < frame)) {
         resource base{}, normal{};
         if (RtPathTracePass(dev, s, id, base, normal)) {
             // The path traced lighting is the scene colour the TAA reads: Ray Reconstruction denoises it
@@ -1728,7 +1737,7 @@ void WriteWantedRt() {
 }
 
 // Path tracing, set by RE4DLSS.lua: the wanted lighting (2 path tracing, -1 the game's own) in
-// reframework/data/RE2DLSS_lighting.txt, bounces and samples per pixel in RE2DLSS_pt.txt.
+// reframework/data/RE4DLSS_lighting.txt, bounces and samples per pixel in RE4DLSS_pt.txt.
 const char* const kPtQualityNames[] = {"Fast (1 bounce, 1 sample)", "Balanced (2 bounces, 1 sample)",
                                        "High (2 bounces, 2 samples)", "Ultra (3 bounces, 2 samples)"};
 constexpr int kPtBounce[] = {1, 2, 2, 3}, kPtSpp[] = {1, 1, 2, 2};
@@ -1740,11 +1749,11 @@ void WriteWantedLighting() {
     const std::wstring fw = ExeDir() + L"reframework";
     if (GetFileAttributesW(fw.c_str()) == INVALID_FILE_ATTRIBUTES) return;  // no REFramework
     CreateDirectoryW((fw + L"\\data").c_str(), nullptr);
-    if (FILE* f = _wfopen((fw + L"\\data\\RE2DLSS_pt.txt").c_str(), L"w")) {
+    if (FILE* f = _wfopen((fw + L"\\data\\RE4DLSS_pt.txt").c_str(), L"w")) {
         fprintf(f, "%d %d\n", kPtBounce[q], kPtSpp[q]);
         fclose(f);
     }
-    if (FILE* f = _wfopen((fw + L"\\data\\RE2DLSS_lighting.txt").c_str(), L"w")) {
+    if (FILE* f = _wfopen((fw + L"\\data\\RE4DLSS_lighting.txt").c_str(), L"w")) {
         fprintf(f, "%d\n", want);
         fclose(f);
         Log("lighting for RE4DLSS.lua: %s", want == 2 ? kPtQualityNames[q] : "the game's own");
@@ -1754,7 +1763,7 @@ void WriteWantedLighting() {
 
 // The script's last report on path tracing ("mode=2 rt=... spp=... bounce=..."), "" if none recent.
 std::string LightingStatus() {
-    const std::wstring path = ExeDir() + L"reframework\\data\\RE2DLSS_lighting_status.txt";
+    const std::wstring path = ExeDir() + L"reframework\\data\\RE4DLSS_lighting_status.txt";
     WIN32_FILE_ATTRIBUTE_DATA a;
     if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &a)) return "";
     FILETIME ft;
