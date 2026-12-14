@@ -1,4 +1,4 @@
-# RE4DLSS 2.0.3
+# RE4DLSS 2.1.0
 
 REFramework plugin for **Resident Evil 4** (the 2023 remake, RE Engine, DirectX 12) that puts
 **NVIDIA DLSS** or **AMD FSR 3.1 / FSR 4** in place of the game's FSR 2 upscaler, and adds
@@ -15,6 +15,9 @@ with it.
 
 ## What's new in 2.0
 
+- **2.1.0**: **path tracing with Ray Reconstruction** (experimental): one checkbox switches on the
+  engine's own path tracer, and DLSS Ray Reconstruction denoises it (thanks colardocookie and
+  MiguelAlonso1). Also: the render resolution no longer flips back and forth when something else changes the game's upscaling quality (thanks colardocookie); Ray Reconstruction logs when and why it stops.
 - **2.0.3**: works with REFramework's stable release v1.5.9.1 too, and REFramework now comes
   with RE4DLSS.
   - **REFramework included** (nightly build 01467, `dinput8.dll`): the stable release v1.5.9.1
@@ -96,10 +99,18 @@ with it.
   cutscenes, or ray tracing off) it uses Super Resolution. Also works when a mod turns on the
   game's hidden ray-traced global illumination (such as the RE4R Graphics Enhancement REFramework
   script): Ray Reconstruction then gets the GI as well as the reflections.
-  With REFramework's **Pure or Hybrid Path Tracing** (Graphics > Ray Tracing Tweaks), Ray
-  Reconstruction can use the path tracer's base colour and normal textures. If its camera
-  buffer fails validation, the plugin searches for a matching SceneInfo even with frame
-  generation off. Check the RE4DLSS menu for the active upscaler.
+  With path tracing on (below), Ray Reconstruction denoises the path tracer instead.
+- **Path tracing (experimental)** (off by default, Settings tab): the engine's own built-in path
+  tracer (`via.render.ExperimentalRayTrace`, the one REFramework's Ray Tracing Tweaks can turn on)
+  replaces the game's lighting: lighting, shadows and reflections all path traced. The bundled
+  `RE4DLSS.lua` switches it and holds it every frame, so leave REFramework's own Ray Tracing Tweaks
+  off, and keep the game's Ray Tracing option on. Nothing in the game denoises it, so with DLSS, Ray
+  Reconstruction is switched on with it and does. **Path tracing quality**: Fast (1 bounce, 1 sample
+  per pixel), Balanced (2, 1), High (2, 2, default) or Ultra (3, 2). Very demanding; with FSR it
+  stays noisy. Ini keys: `Lighting` (2 path tracing, -1 the game's own), `PathTracingQuality` (0-3).
+  In RE4, switch path tracing on here rather than with REFramework's Ray Tracing Tweaks: Ray
+  Reconstruction only follows the path tracer while this setting is on. Ray Reconstruction for
+  it by colardocookie (PR #1).
 
 Settings are in REFramework's menu (Insert key) under **RE4DLSS**: what's running at the top, then
 Settings, Status and Advanced tabs. They're saved in `RE4DLSS.ini` next to `re4.exe` (2.0 copies
@@ -111,7 +122,7 @@ Settings, Status and Advanced tabs. They're saved in `RE4DLSS.ini` next to `re4.
 `RE4DLSS.addon64` and `reframework\plugins\RE4DLSS_Reflex.dll`). While `RE4DLSS.addon64` is still
 there, 2.0 stays off and says so in its menu section, so the two never run together.
 
-**With Fluffy Mod Manager**: put `RE4DLSS-2.0.3.zip` in Fluffy Mod Manager's `Games\RE4R\Mods`
+**With Fluffy Mod Manager**: put `RE4DLSS-2.1.0.zip` in Fluffy Mod Manager's `Games\RE4R\Mods`
 folder (or drag it onto the manager) and enable it. It installs into the game folder:
 
 - `reframework\plugins\RE4DLSS.dll` (the plugin: everything RE4DLSS does, including Reflex's
